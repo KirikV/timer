@@ -15,10 +15,18 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import android.view.View
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 
 class MainActivity : AppCompatActivity() {
-    @SuppressLint("MissingInflatedId")
+
+    var timerJob: Job? = null
+    //val toneG = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -29,25 +37,37 @@ class MainActivity : AppCompatActivity() {
         val number: TextView = findViewById(R.id.number)
         val pBar: ProgressBar = findViewById(R.id.pBar)
         val button: Button = findViewById(R.id.button)
+        val vibrator = getSystemService(VIBRATOR_SERVICE) as android.os.Vibrator
+        val soundPlayer = android.media.MediaPlayer.create(this, R.raw.timer_finish)
+
 
         pBar.visibility = View.INVISIBLE
 
         button.setOnClickListener {
-            pBar.visibility = View.VISIBLE
-            button.isEnabled = false
-            object : CountDownTimer(userTime, 1000) {
-                override fun onTick(millisUntilFinished: Long) {
-                    val progress = millisUntilFinished.toInt() / 1000
-                    number.text = "Осталось $progress секунд"
+            timerJob?.cancel()
+            timerJob = lifecycleScope.launch {
+                button.isEnabled = false
+                pBar.visibility = View.VISIBLE
+                var progress = (userTime / 1000).toInt()
+                for (i in progress downTo 1) {
+                    number.text = i.toString()
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        val effect = android.os.VibrationEffect.createOneShot(100, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+                        vibrator.vibrate(effect)
+                    } else {
+                        vibrator.vibrate(100)
+                    }
+                    delay(1000)
                 }
-
-                override fun onFinish() {
-                    pBar.visibility = View.INVISIBLE
-                    button.isEnabled = true
-                    number.text = "ЙОУ"
-                }
-            }.start()
+                    //toneG.startTone(android.media.ToneGenerator.TONE_CDMA_HIGH_L, 300)
+                soundPlayer.start()
+                number.text = "ЙОУ"
+                button.isEnabled = true
+                pBar.visibility = View.INVISIBLE
+            }
         }
+
+
 
 
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -56,6 +76,13 @@ class MainActivity : AppCompatActivity() {
                 progress: Int,
                 fromUser: Boolean
             ) {
+                if (timerJob?.isActive == true) {
+                    timerJob?.let { job ->
+                        job.cancel()
+                        pBar.visibility = View.INVISIBLE
+                        button.isEnabled = true
+                    }
+                }
                 if (fromUser) {
                     number.text = progress.toString()
                     val red = (progress * 255) / 300
